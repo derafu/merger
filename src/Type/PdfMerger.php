@@ -19,7 +19,8 @@ use Mpdf\Mpdf;
 use setasign\Fpdi\PdfParser\StreamReader;
 
 /**
- * Merges PDF documents into a single one, page by page, in order.
+ * Merges PDF documents into a single one, page by page, in order. Each page
+ * keeps its size and its orientation.
  *
  * Needs `mpdf/mpdf` (and its own `setasign/fpdi` dependency), which this
  * package only requires optionally (`require-dev`/`suggest`) — most
@@ -67,10 +68,17 @@ final class PdfMerger implements FormatMergerInterface
                     ]);
                 }
 
+                // Each page keeps the size of the page that it comes from. mPDF
+                // takes the sheet size with its short side first and turns it
+                // with the orientation.
                 $mpdf->AddPageByArray([
                     'orientation' => $size['width'] > $size['height']
                         ? 'L'
                         : 'P',
+                    'sheet-size' => [
+                        min($size['width'], $size['height']),
+                        max($size['width'], $size['height']),
+                    ],
                 ]);
                 $mpdf->useTemplate($templateId);
             }

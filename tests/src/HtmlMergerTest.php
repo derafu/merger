@@ -48,8 +48,9 @@ class HtmlMergerTest extends TestCase
             '<html><head><style>.b{color:blue}</style></head><body>Dos</body></html>',
         ]);
 
-        $this->assertStringContainsString(
-            '<style>.a{color:red}</style><style>.b{color:blue}</style>',
+        $this->assertSame(
+            '<!DOCTYPE html><html><head><style>.a{color:red}</style><style>.b{color:blue}</style></head><body>'
+            . 'Uno<div style="page-break-after: always;"></div>Dos</body></html>',
             $result
         );
     }
@@ -95,6 +96,25 @@ class HtmlMergerTest extends TestCase
                 . '</body></html>',
             $result
         );
+    }
+
+    public function testTheErrorsOfLibxmlAreNotLeftForTheCaller(): void
+    {
+        $previous = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+
+        try {
+            (new HtmlMerger())->merge(['<p>Uno<unknown-tag></p>']);
+
+            $this->assertSame([], libxml_get_errors());
+            // The way of handling errors of the caller is kept.
+            $this->assertTrue(libxml_use_internal_errors(false));
+            (new HtmlMerger())->merge(['<p>Uno<unknown-tag></p>']);
+            $this->assertFalse(libxml_use_internal_errors(false));
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
     }
 
     public function testThrowsWhenMergingAnEmptyList(): void

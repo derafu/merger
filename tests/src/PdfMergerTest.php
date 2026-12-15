@@ -114,10 +114,94 @@ class PdfMergerTest extends TestCase
 
         $result = $merger->merge(
             [$pdf],
-            ['mpdf' => ['format' => 'A5']]
+            ['mpdf' => ['pdf_version' => '1.7']]
         );
 
+        $this->assertStringStartsWith('%PDF-1.7', $result);
         $this->assertSame(1, $this->countPages($result));
+    }
+
+    public function testEveryPageKeepsTheSizeOfThePageThatItComesFrom(): void
+    {
+        $sources = [
+            $this->makePdf(['format' => 'A5'], 'A5'),
+            $this->makePdf(['format' => 'A3', 'orientation' => 'L'], 'A3'),
+            $this->makePdf(['format' => 'Letter'], 'Letter'),
+            $this->makePdf(['format' => [100, 100]], 'Square'),
+        ];
+
+        $this->assertSame(['148x210', '420x297', '216x279', '100x100'], $this->pageSizes((new PdfMerger())->merge($sources)));
+    }
+
+    public function testThePagesHaveTheContentOfTheirSources(): void
+    {
+        $result = (new PdfMerger())->merge([
+            $this->makePdf([], 'Uno'),
+            $this->makePdf([], 'Dos'),
+        ]);
+
+        // The imported pages are in the PDF, and each page draws one of them.
+        $this->assertSame(['Uno', 'Dos'], $this->captured($result, '/\((.*?)\)\s*Tj/'));
+        $this->assertSame(['TPL0', 'TPL1'], $this->captured($result, '/\/(TPL\d+)\s+Do\b/'));
+    }
+
+    /**
+     * A PDF of one page with a text, written with the core fonts of mPDF so
+     * the text is plain inside its stream.
+     *
+     * @param array<string,mixed> $config
+     */
+    private function makePdf(array $config, string $text): string
+    {
+        $mpdf = new Mpdf($config + ['mode' => 'c']);
+        $mpdf->WriteHTML('<p>' . $text . '</p>');
+
+        $pdf = $mpdf->Output('', 'S');
+        $this->assertIsString($pdf);
+
+        return $pdf;
+    }
+
+    /**
+     * The size of each page of a PDF, in millimetres.
+     *
+     * @return list<string>
+     */
+    private function pageSizes(string $pdf): array
+    {
+        $reader = new Mpdf();
+        $count = $reader->setSourceFile(StreamReader::createByString($pdf));
+        $sizes = [];
+        for ($page = 1; $page <= $count; $page++) {
+            $size = $reader->getTemplateSize($reader->importPage($page));
+            $this->assertIsArray($size);
+            ['width' => $width, 'height' => $height] = $size;
+            if (!is_float($width) || !is_float($height)) {
+                $this->fail('The size of a page is in millimetres.');
+            }
+            $sizes[] = round($width) . 'x' . round($height);
+        }
+
+        return $sizes;
+    }
+
+    /**
+     * What a pattern captures in the streams of a PDF, in order.
+     *
+     * @return list<string>
+     */
+    private function captured(string $pdf, string $pattern): array
+    {
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        $matches = [];
+        foreach ($streams[1] as $stream) {
+            $content = @gzuncompress($stream);
+            if ($content !== false && preg_match_all($pattern, $content, $found) > 0) {
+                array_push($matches, ...$found[1]);
+            }
+        }
+
+        return $matches;
     }
 
     public function testThrowsWhenMergingAnEmptyList(): void
