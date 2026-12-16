@@ -104,12 +104,12 @@ class HtmlMergerTest extends TestCase
         libxml_clear_errors();
 
         try {
-            (new HtmlMerger())->merge(['<p>Uno<unknown-tag></p>']);
+            (new HtmlMerger())->merge(['<p>Uno</b></p>']);
 
             $this->assertSame([], libxml_get_errors());
             // The way of handling errors of the caller is kept.
             $this->assertTrue(libxml_use_internal_errors(false));
-            (new HtmlMerger())->merge(['<p>Uno<unknown-tag></p>']);
+            (new HtmlMerger())->merge(['<p>Uno</b></p>']);
             $this->assertFalse(libxml_use_internal_errors(false));
         } finally {
             libxml_clear_errors();
